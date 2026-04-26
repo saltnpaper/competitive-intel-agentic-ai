@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+*.txt
+!README.txt
+run_log_*.txt
+output_*.txt
+.pytest_cache/
