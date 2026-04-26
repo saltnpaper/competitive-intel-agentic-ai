@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 *.txt
 !README.txt
+!requirements.txt
 run_log_*.txt
 output_*.txt
 .pytest_cache/
