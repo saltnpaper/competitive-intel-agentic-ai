@@ -18,6 +18,20 @@ def _extract_keywords(text: str, max_words: int = 8) -> str:
     return " ".join(keywords[:max_words])
 
 
+_NUMBER_RE = re.compile(
+    r"\$[\d,]+(?:\.\d+)?\s*(?:trillion|billion|million|thousand|[TBMKtbmk])?"
+    r"|\b\d[\d,]*(?:\.\d+)?\s*(?:trillion|billion|million|thousand)\b"
+    r"|\b\d[\d,]+\b"           # bare numbers with commas (e.g. 30,000)
+    r"|\b\d+(?:\.\d+)?%",      # percentages
+    re.IGNORECASE,
+)
+
+
+def _extract_numbers_from_text(text: str) -> list[str]:
+    """Return deduplicated list of financial number strings found in text."""
+    return list(dict.fromkeys(m.strip() for m in _NUMBER_RE.findall(text)))
+
+
 def run_financial_analyst(state: CIState) -> dict:
     company_name = state["company_name"]
     logger.log(f"[FinancialAnalyst] Starting financial and competitor analysis...")
@@ -42,6 +56,9 @@ def run_financial_analyst(state: CIState) -> dict:
             if data_source == "tavily_fallback":
                 raw_text = fin_data.get("_raw_text", "")
                 fin_sources = fin_data.get("_sources", [])
+                # Extract numbers from raw Tavily text so the validator can
+                # ground them without needing a raw_numbers dict from yfinance.
+                raw_numbers["tavily_extracted"] = _extract_numbers_from_text(raw_text)
                 fin_prompt = f"""You are a financial analyst. Extract key financial metrics for {company_name}
 from the following sources. Report only numbers that are explicitly stated.
 Write 'data unavailable' for anything not found. Never fabricate numbers.

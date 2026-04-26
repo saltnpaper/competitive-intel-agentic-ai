@@ -26,29 +26,60 @@ def get_financials(company_name: str) -> dict:
     }
 
 
+def _ticker_identity_matches(info: dict, company_name: str) -> bool:
+    """
+    Return True if longName or shortName contains company_name as a
+    case-insensitive substring.
+    """
+    needle = company_name.lower().strip()
+    long_name = (info.get("longName") or "").lower()
+    short_name = (info.get("shortName") or "").lower()
+    return needle in long_name or needle in short_name
+
+
 def _try_yfinance(company_name: str) -> dict | None:
-    """Attempt to retrieve financials via yfinance ticker lookup."""
+    """
+    Attempt to retrieve financials via yfinance ticker lookup.
+    Includes a strict ticker identity validation gate — discards data
+    if the returned company name does not match the queried name.
+    """
     try:
         import yfinance as yf
 
-        # Try to find a ticker by searching common formats
         ticker_candidates = _guess_ticker(company_name)
         for ticker_sym in ticker_candidates:
             try:
                 ticker = yf.Ticker(ticker_sym)
                 info = ticker.info
-                if not info or info.get("regularMarketPrice") is None and info.get("totalRevenue") is None:
+                if not info or (
+                    info.get("regularMarketPrice") is None
+                    and info.get("totalRevenue") is None
+                ):
                     continue
+
+                # --- Identity validation gate ---
+                long_name = info.get("longName") or info.get("shortName") or ticker_sym
+                if not _ticker_identity_matches(info, company_name):
+                    print(
+                        f"[FinancialAnalyst] yfinance ticker mismatch: queried "
+                        f"'{company_name}' but got '{long_name}'. "
+                        f"Discarding. Falling back to Tavily."
+                    )
+                    continue  # try next candidate or fall through to Tavily
 
                 revenue = info.get("totalRevenue")
                 employees = info.get("fullTimeEmployees")
                 market_cap = info.get("marketCap")
                 revenue_growth = info.get("revenueGrowth")
 
-                # Require at least revenue or market cap to consider it valid
+                # Require at least revenue or market cap
                 if revenue is None and market_cap is None:
                     continue
 
+                print(
+                    f"[FinancialAnalyst] yfinance ticker identity confirmed: "
+                    f"'{long_name}' matches '{company_name}'"
+                )
                 return {
                     "revenue": f"${revenue:,.0f}" if revenue else "data unavailable",
                     "growth_rate": f"{revenue_growth * 100:.1f}%" if revenue_growth else "data unavailable",
@@ -68,7 +99,10 @@ def _try_yfinance(company_name: str) -> dict | None:
 def _try_tavily_financials(company_name: str) -> dict | None:
     """Attempt to retrieve financials via Tavily search."""
     try:
-        query = f"{company_name} revenue ARR funding raised valuation 2024 2025"
+        query = (
+            f"{company_name} revenue ARR funding raised valuation 2024 2025 "
+            f"site:crunchbase.com OR site:techcrunch.com OR site:forbes.com"
+        )
         results = tavily_search(query, max_results=5)
         if not results:
             return None

@@ -92,11 +92,18 @@ def run_validator(state: CIState) -> dict:
     fin_snapshot_text = sections_in_brief.get("Financial Snapshot", "")
     numbers_in_snapshot = NUMBER_PATTERN.findall(fin_snapshot_text)
 
-    # Build normalized set of known values from raw_numbers
+    # Build normalized set of known values from raw_numbers.
+    # tavily_extracted is a list of raw strings — expand it alongside scalar fields.
     _skip = {"data unavailable", "see sources", "public company (see market cap)"}
     raw_normalized: set[float] = set()
-    for v in raw_numbers.values():
-        if v and v not in _skip:
+    for k, v in raw_numbers.items():
+        if k == "tavily_extracted":
+            # v is a list of number strings scraped directly from Tavily text
+            for item in (v or []):
+                n = _normalize_number(str(item))
+                if n is not None:
+                    raw_normalized.add(n)
+        elif v and v not in _skip:
             n = _normalize_number(str(v))
             if n is not None:
                 raw_normalized.add(n)
